@@ -15,6 +15,7 @@ class Trace:
     ops: list = field(default_factory=list)
     locs: dict = field(default_factory=dict)
     complete: bool = False
+    errors: int = 0  # operations the recorder failed to describe
     path: str = ""
 
     def stack(self, op):
@@ -41,6 +42,7 @@ def read(path):
                 trace.ops.append(rest[0])
             elif kind == "end":
                 trace.complete = True
+                trace.errors = rest[0].get("errors", 0)
     if trace is None:
         raise TraceError(f"{path}: empty recording")
     return trace

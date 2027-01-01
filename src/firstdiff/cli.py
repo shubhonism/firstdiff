@@ -141,6 +141,11 @@ def show(results, as_json, note=None):
         print(report.text(first, color or "FORCE_COLOR" in os.environ))
         if note and not first.same:
             print(f"\n  {note}")
+        if first.a.errors or first.b.errors:
+            print(
+                f"  {first.a.errors + first.b.errors} operations could not be recorded, so "
+                "the answer may be incomplete. Please open an issue."
+            )
         if not (first.a.complete and first.b.complete):
             print("  A program was stopped early, so its recording may be cut short.")
     return 0 if first.same else 1
