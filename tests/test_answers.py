@@ -198,3 +198,25 @@ def test_helpful_errors(tmp_path):
     assert "cannot run nosuchprogram" in fails("nosuchprogram")
     assert "no such folder" in fails("compare", "x", "y")
     assert "firstdiff [options]" in fails()
+
+
+def test_the_smallest_difference_is_not_called_a_match(run):
+    found = run(
+        "import torch\nx = torch.zeros(20)\nprint((x + 1).sum().item())",
+        "import torch\nx = -torch.zeros(20)\nprint((x + 1).sum().item())",
+        "--tol",
+        "0",
+    )
+    assert found["same"]  # minus zero does no harm here: x + 1 is the same
+    found = run(
+        "import torch\nx = torch.zeros(20).neg_()\n",
+        "import torch\nx = torch.zeros(20).mul_(1)\n",
+        "--tol",
+        "0",
+    )
+    assert not found["same"]
+
+
+def test_torch_is_not_needed_where_firstdiff_is_installed():
+    code = "import sys; sys.modules['torch'] = None; import firstdiff.cli"
+    subprocess.run([sys.executable, "-c", code], check=True)

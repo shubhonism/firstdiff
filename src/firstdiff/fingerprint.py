@@ -11,11 +11,16 @@ process, from 128 bytes each. This is the AMS sketch of Alon, Matias and
 Szegedy (1996).
 """
 
+import functools
+
 import torch
 
 BLOCK = 16384  # elements per row
 WIDTH = 16  # numbers in a sketch
-CHUNK_ROWS = 256  # rows handled at once, to keep temporary memory small
+# Rows handled at once. On a processor, pieces that fit in its cache are several
+# times faster; on a GPU, fewer and larger steps are better.
+CHUNK_ROWS = {"cpu": 16}
+OTHER_CHUNK_ROWS = 256
 
 
 def _mix(x):
@@ -39,6 +44,7 @@ def _table(device):
     return found
 
 
+@functools.lru_cache(maxsize=4096)
 def _row_factors(start, stop, device):
     rows = torch.arange(start, stop, dtype=torch.int64, device=device)
     factors = _mix(rows + 77) | 1
@@ -65,8 +71,9 @@ def flatten(t):
 def _chunks(flat):
     n = flat.numel()
     full = n // BLOCK
-    for start in range(0, full, CHUNK_ROWS):
-        stop = min(full, start + CHUNK_ROWS)
+    step = CHUNK_ROWS.get(flat.device.type, OTHER_CHUNK_ROWS)
+    for start in range(0, full, step):
+        stop = min(full, start + step)
         yield start, stop, flat[start * BLOCK : stop * BLOCK].view(-1, BLOCK)
     if n % BLOCK:
         yield full, full + 1, flat[full * BLOCK :].view(1, -1)
@@ -90,27 +97,19 @@ def _seed(numel):
 
 def sketch(flat):
     """(16 sums, length, count of NaN or infinity) as one float64 tensor."""
-    _, signs = _table(flat.device)
+    signs = _table(flat.device)[1]
     sums = torch.zeros(WIDTH, dtype=torch.float64, device=flat.device)
     square = torch.zeros((), dtype=torch.float64, device=flat.device)
     bad = torch.zeros((), dtype=torch.float64, device=flat.device)
     for start, stop, rows in _chunks(flat):
         rows = rows.double()
-        finite = torch.isfinite(rows)
-        bad = bad + (~finite).sum()
-        rows = torch.where(finite, rows, 0.0)
+        part = (rows * rows).sum()
+        if rows.device.type != "cpu" or not part.isfinite():
+            finite = torch.isfinite(rows)
+            bad = bad + (~finite).sum()
+            rows = torch.where(finite, rows, 0.0)
+            part = (rows * rows).sum()
+        square = square + part
         _, row_signs = _row_factors(start, stop, flat.device)
         sums = sums + ((rows @ signs[: rows.shape[1]]) * row_signs).sum(0)
-        square = square + (rows * rows).sum()
     return torch.cat([sums, square.sqrt()[None], bad[None]])
-
-
-def relative_difference(a, b):
-    """Estimate |x - y| / max(|x|, |y|) from two results of ``sketch``."""
-    if a[-1] != b[-1]:
-        return float("inf")
-    gap = sum((x - y) ** 2 for x, y in zip(a[:WIDTH], b[:WIDTH])) / WIDTH
-    size = max(a[WIDTH], b[WIDTH])
-    if gap == 0:
-        return 0.0
-    return gap**0.5 / size if size else float("inf")

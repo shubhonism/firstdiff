@@ -1,7 +1,9 @@
 import pytest
 import torch
 
+from firstdiff import compare
 from firstdiff import fingerprint as fp
+from firstdiff.compare import relative_difference
 
 
 def exact(t):
@@ -53,7 +55,7 @@ def test_sketches_measure_a_difference(size, amount):
     x = torch.randn(size, dtype=torch.float64)
     y = x + amount * torch.randn(size, dtype=torch.float64)
     true = ((x - y).norm() / max(x.norm(), y.norm())).item()
-    guess = fp.relative_difference(sketch(x), sketch(y))
+    guess = relative_difference(sketch(x), sketch(y))
     assert true / 3 < guess < true * 3
 
 
@@ -65,7 +67,7 @@ def test_sketch_error_is_as_documented():
         x = torch.randn(200, dtype=torch.float64)
         y = x + 0.01 * torch.randn(200, dtype=torch.float64)
         true = ((x - y).norm() / max(x.norm(), y.norm())).item()
-        ratios.append(fp.relative_difference(sketch(x), sketch(y)) / true)
+        ratios.append(relative_difference(sketch(x), sketch(y)) / true)
     close = sum(2 / 3 < r < 4 / 3 for r in ratios) / len(ratios)
     assert close > 0.9
 
@@ -75,5 +77,9 @@ def test_nan_is_counted_and_does_not_spoil_the_rest():
     y = x.clone()
     y[5] = float("nan")
     assert exact(y) == exact(y.clone())
-    assert fp.relative_difference(sketch(x), sketch(y)) == float("inf")
-    assert fp.relative_difference(sketch(y), sketch(y)) == 0.0
+    assert relative_difference(sketch(x), sketch(y)) == float("inf")
+    assert relative_difference(sketch(y), sketch(y)) == 0.0
+
+
+def test_the_two_halves_agree_on_the_format():
+    assert compare.WIDTH == fp.WIDTH

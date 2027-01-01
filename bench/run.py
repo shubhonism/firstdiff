@@ -3,6 +3,7 @@
 python bench/run.py               all cases
 python bench/run.py mask          only cases whose name contains "mask"
 python bench/run.py --heldout     the second set of cases, on another program
+python bench/run.py --strict      exit status 1 if any answer is wrong
 python bench/run.py --builtin     also try PyTorch's DebugMode; writes results.json
 """
 
@@ -134,6 +135,9 @@ def main():
         ) as file:
             json.dump(results, file, indent=1)
             file.write("\n")
+
+    if "--strict" in sys.argv and not all(r["right"] for r in results):
+        sys.exit(1)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 762 287" width="762" height="287" role="img" aria-label="$ firstdiff --git HEAD python train.py The runs split at operation 206 of 2,092. run B  model.py:58  in forward, layer GPT.transformer.h.0.attn, operation 206: clone &gt; q = q.reshape(B, self.n_head, T, C // self.n_head) # (B, nh, T, hs) Run B copies a tensor here and changes the order or shape of its numbers. Run A never has them in that order, and the result is different. Run A is HEAD, run B is your files.">
+<rect width="762" height="287" rx="10" fill="#0d1117"/>
+<circle cx="24" cy="20" r="6" fill="#ff5f56"/>
+<circle cx="44" cy="20" r="6" fill="#ffbd2e"/>
+<circle cx="64" cy="20" r="6" fill="#27c93f"/>
+<g font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="14" fill="#c9d1d9" xml:space="preserve">
+<text x="20" y="54"><tspan fill="#ffffff" font-weight="bold">$ firstdiff --git HEAD python train.py</tspan></text>
+<text x="20" y="75"></text>
+<text x="20" y="96"><tspan fill="#ff7b72">The runs split at operation 206 of 2,092.</tspan></text>
+<text x="20" y="117"></text>
+<text x="20" y="138"><tspan>  run B  </tspan><tspan fill="#ffffff" font-weight="bold">model.py:58</tspan><tspan>  </tspan><tspan fill="#8b949e">in forward, layer GPT.transformer.h.0.attn, operation 206: clone</tspan></text>
+<text x="20" y="159"><tspan>  </tspan><tspan fill="#e3b341">&gt;</tspan><tspan> q = q.reshape(B, self.n_head, T, C // self.n_head) # (B, nh, T, hs)</tspan></text>
+<text x="20" y="180"></text>
+<text x="20" y="201"><tspan>  Run B copies a tensor here and changes the order or shape of its numbers.</tspan></text>
+<text x="20" y="222"><tspan>  Run A never has them in that order, and the result is different.</tspan></text>
+<text x="20" y="243"></text>
+<text x="20" y="264"><tspan>  Run A is HEAD, run B is your files.</tspan></text>
+</g>
+</svg>

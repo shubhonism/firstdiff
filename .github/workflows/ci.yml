@@ -1,0 +1,33 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { python: "3.10", torch: "2.6.0", numpy: "numpy<2.3" }
+          - { python: "3.13", torch: "", numpy: "numpy" }
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "${{ matrix.python }}" }
+      - name: Install
+        run: |
+          version="${{ matrix.torch }}"
+          pip install "torch${version:+==$version}" --index-url https://download.pytorch.org/whl/cpu
+          pip install "${{ matrix.numpy }}" pytest pytest-xdist
+          pip install -e .
+      - run: pytest -n auto
+      - run: python bench/run.py --strict
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install ruff && ruff format --check . && ruff check .

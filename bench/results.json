@@ -8,17 +8,17 @@
    "self.register_buffer(\"mask\", torch.tril(torch.ones(context, context)))",
    "self.register_buffer(\"mask\", torch.tril(torch.ones(context, context), 1))"
   ],
-  "builtin": "skipped"
+  "builtin": "mismatch: aten::tril"
  },
  {
   "group": "bug",
   "name": "attention not scaled",
-  "right": false,
-  "kind": "crash",
+  "right": true,
+  "kind": "extra",
   "lines": [
-   "KeyError: 106"
+   "scores = scores * (1.0 / math.sqrt(k.size(-1)))"
   ],
-  "builtin": null
+  "builtin": "stopped: ValueError: Log lengths don't match: 4650 vs 4618"
  },
  {
   "group": "bug",
@@ -29,28 +29,28 @@
    "scores = scores * (1.0 / math.sqrt(k.size(-1)))",
    "scores = scores * (1.0 / math.sqrt(dim))"
   ],
-  "builtin": "skipped"
+  "builtin": "mismatch: aten::mul.Tensor"
  },
  {
   "group": "bug",
   "name": "heads reshaped, not transposed",
   "right": true,
-  "kind": "replaced",
+  "kind": "layout",
   "lines": [
    "scores = q @ k.transpose(-2, -1)",
    "q = q.reshape(batch, self.heads, time, dim // self.heads)"
   ],
-  "builtin": "skipped"
+  "builtin": "stopped: ValueError: Log lengths don't match: 4650 vs 4602"
  },
  {
   "group": "bug",
   "name": "output not transposed back",
-  "right": false,
-  "kind": "crash",
+  "right": true,
+  "kind": "rearranged",
   "lines": [
-   "KeyError: 114"
+   "y = y.transpose(1, 2).contiguous().view(batch, time, dim)"
   ],
-  "builtin": null
+  "builtin": "stopped: ValueError: Log lengths don't match: 4650 vs 4586"
  },
  {
   "group": "bug",
@@ -61,7 +61,7 @@
    "weights = F.softmax(scores, dim=-1)",
    "weights = F.softmax(scores, dim=-2)"
   ],
-  "builtin": "skipped"
+  "builtin": "mismatch: aten::_softmax"
  },
  {
   "group": "bug",
@@ -72,7 +72,7 @@
    "scores = q @ k.transpose(-2, -1)",
    "scores = q @ k.transpose(-2, -1)"
   ],
-  "builtin": "skipped"
+  "builtin": "mismatch: aten::view"
  },
  {
   "group": "bug",
@@ -83,27 +83,27 @@
    "x = x + self.drop(self.mlp(self.ln2(x)))",
    "x = x + self.drop(self.mlp(self.ln2(x)))"
   ],
-  "builtin": "skipped"
+  "builtin": "mismatch: aten::gelu"
  },
  {
   "group": "bug",
   "name": "norm after the layer",
-  "right": false,
-  "kind": "crash",
+  "right": true,
+  "kind": "extra",
   "lines": [
-   "KeyError: 97"
+   "x = x + self.drop(self.attn(self.ln1(x)))"
   ],
-  "builtin": null
+  "builtin": "stopped: ValueError: Operators don't match at index 145: _OpCall[aten::native_layer_norm] vs _OpCall[aten::view]"
  },
  {
   "group": "bug",
   "name": "missing residual",
-  "right": false,
-  "kind": "crash",
+  "right": true,
+  "kind": "extra",
   "lines": [
-   "KeyError: 130"
+   "x = x + self.drop(self.mlp(self.ln2(x)))"
   ],
-  "builtin": null
+  "builtin": "stopped: ValueError: Log lengths don't match: 4650 vs 4618"
  },
  {
   "group": "bug",
@@ -114,7 +114,7 @@
    "positions = torch.arange(tokens.size(1))",
    "positions = torch.arange(1, tokens.size(1) + 1).clamp(max=31)"
   ],
-  "builtin": "skipped"
+  "builtin": "stopped: ValueError: Log lengths don't match: 4650 vs 4658"
  },
  {
   "group": "bug",
@@ -125,29 +125,27 @@
    "loss = F.cross_entropy(logits.view(-1, logits.size(-1)), targets.view(-1))",
    "loss = F.cross_entropy(logits.view(-1, logits.size(-1)), targets.view(-1), reduction=\"sum\") / tokens.size(0)"
   ],
-  "builtin": "skipped"
+  "builtin": "stopped: ValueError: Log lengths don't match: 4650 vs 4666"
  },
  {
   "group": "bug",
   "name": "label smoothing left on",
   "right": true,
-  "kind": "replaced",
+  "kind": "extra",
   "lines": [
-   "loss = model(tokens, targets) / 2",
    "loss = F.cross_entropy(logits.view(-1, logits.size(-1)), targets.view(-1), label_smoothing=0.1)"
   ],
-  "builtin": "skipped"
+  "builtin": "stopped: ValueError: Log lengths don't match: 4650 vs 4810"
  },
  {
   "group": "bug",
   "name": "accumulated loss not divided",
   "right": true,
-  "kind": "replaced",
+  "kind": "extra",
   "lines": [
-   "loss = model(tokens, targets) / 2",
-   "loss.backward()"
+   "loss = model(tokens, targets) / 2"
   ],
-  "builtin": "skipped"
+  "builtin": "stopped: ValueError: Log lengths don't match: 4650 vs 4634"
  },
  {
   "group": "bug",
@@ -157,7 +155,7 @@
   "lines": [
    "loss.backward()"
   ],
-  "builtin": "skipped"
+  "builtin": "stopped: ValueError: Log lengths don't match: 4650 vs 4646"
  },
  {
   "group": "bug",
@@ -168,7 +166,7 @@
    "torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)",
    "torch.nn.utils.clip_grad_norm_(model.parameters(), 0.1)"
   ],
-  "builtin": "skipped"
+  "builtin": "mismatch: aten::mul.Tensor"
  },
  {
   "group": "bug",
@@ -179,7 +177,7 @@
    "optimizer.step()",
    "optimizer.step()"
   ],
-  "builtin": "skipped"
+  "builtin": "stopped: ValueError: Operators don't match at index 63: _AnnotateCall[[record function] Optimizer.zero_grad#AdamW.zero_grad] vs _AnnotateCall[[record function] Optimizer.zero_grad#Adam.zero_grad]"
  },
  {
   "group": "bug",
@@ -190,7 +188,7 @@
    "optimizer.step()",
    "optimizer.step()"
   ],
-  "builtin": "skipped"
+  "builtin": "mismatch: aten::mul_.Tensor"
  },
  {
   "group": "bug",
@@ -201,7 +199,7 @@
    "optimizer.step()",
    "optimizer.step()"
   ],
-  "builtin": "skipped"
+  "builtin": "mismatch: aten::mul_.Tensor"
  },
  {
   "group": "bug",
@@ -212,7 +210,7 @@
    "targets = torch.stack([data[s + 1 : s + 33] for s in starts])",
    "targets = torch.stack([data[s : s + 32] for s in starts])"
   ],
-  "builtin": "skipped"
+  "builtin": "stopped: ValueError: Log lengths don't match: 4650 vs 4586"
  },
  {
   "group": "bug",
@@ -223,7 +221,7 @@
    "x = x + self.drop(self.attn(self.ln1(x)))",
    "x = x + self.drop(self.attn(self.ln1(x)))"
   ],
-  "builtin": "skipped"
+  "builtin": "stopped: ValueError: Log lengths don't match: 4650 vs 4658"
  },
  {
   "group": "bug",
@@ -233,7 +231,7 @@
   "lines": [
    "logits = self.head(self.ln(x)).bfloat16().float()"
   ],
-  "builtin": "skipped"
+  "builtin": "stopped: ValueError: Log lengths don't match: 4650 vs 4682"
  },
  {
   "group": "bug",
@@ -244,17 +242,17 @@
    "logits = self.head(self.ln(x))",
    "logits = self.head(self.ln(x))"
   ],
-  "builtin": "skipped"
+  "builtin": "mismatch: aten::native_layer_norm"
  },
  {
   "group": "bug",
   "name": "dropout in one place only",
-  "right": false,
-  "kind": "crash",
+  "right": true,
+  "kind": "extra",
   "lines": [
-   "KeyError: 119"
+   "x = x + self.drop(self.attn(self.ln1(x)))"
   ],
-  "builtin": null
+  "builtin": "stopped: ValueError: Log lengths don't match: 4650 vs 4570"
  },
  {
   "group": "harmless",
@@ -265,7 +263,7 @@
    "optimizer.step()",
    "optimizer.step()"
   ],
-  "builtin": "skipped"
+  "builtin": "stopped: ValueError: Log lengths don't match: 4650 vs 3994"
  },
  {
   "group": "harmless",
@@ -276,7 +274,7 @@
    "optimizer.step()",
    "optimizer.step()"
   ],
-  "builtin": "skipped"
+  "builtin": "stopped: ValueError: Operators don't match at index 157: _OpCall[aten::transpose.int] vs _OpCall[aten::mul.Tensor]"
  },
  {
   "group": "harmless",
@@ -284,7 +282,7 @@
   "right": true,
   "kind": null,
   "lines": [],
-  "builtin": "skipped"
+  "builtin": "stopped: ValueError: Operators don't match at index 180: _OpCall[aten::view] vs _OpCall[aten::_unsafe_view]"
  },
  {
   "group": "harmless",
@@ -292,7 +290,7 @@
   "right": true,
   "kind": null,
   "lines": [],
-  "builtin": "skipped"
+  "builtin": "stopped: ValueError: Log lengths don't match: 4650 vs 4874"
  },
  {
   "group": "harmless",
@@ -300,7 +298,7 @@
   "right": true,
   "kind": null,
   "lines": [],
-  "builtin": "skipped"
+  "builtin": "stopped: ValueError: Log lengths don't match: 4650 vs 4730"
  },
  {
   "group": "harmless",
@@ -308,7 +306,7 @@
   "right": true,
   "kind": null,
   "lines": [],
-  "builtin": "skipped"
+  "builtin": "stopped: ValueError: Log lengths don't match: 4650 vs 4882"
  },
  {
   "group": "harmless",
@@ -316,7 +314,7 @@
   "right": true,
   "kind": null,
   "lines": [],
-  "builtin": "skipped"
+  "builtin": "stopped: ValueError: Log lengths don't match: 4650 vs 4682"
  },
  {
   "group": "harmless",
@@ -324,7 +322,7 @@
   "right": true,
   "kind": null,
   "lines": [],
-  "builtin": "skipped"
+  "builtin": "stopped: ValueError: Operators don't match at index 271: _OpCall[aten::view] vs _OpCall[aten::_log_softmax]"
  },
  {
   "group": "harmless",
@@ -332,7 +330,7 @@
   "right": true,
   "kind": null,
   "lines": [],
-  "builtin": "skipped"
+  "builtin": "stopped: ValueError: Operators don't match at index 360: _OpCall[aten::clone] vs _OpCall[aten::view]"
  },
  {
   "group": "harmless",
@@ -340,7 +338,7 @@
   "right": true,
   "kind": null,
   "lines": [],
-  "builtin": "skipped"
+  "builtin": "stopped: ValueError: Operators don't match at index 189: _OpCall[aten::add.Tensor] vs _OpCall[aten::add_.Tensor]"
  },
  {
   "group": "harmless",
@@ -348,7 +346,7 @@
   "right": true,
   "kind": null,
   "lines": [],
-  "builtin": "skipped"
+  "builtin": "stopped: ValueError: Log lengths don't match: 4650 vs 4410"
  },
  {
   "group": "harmless",
@@ -356,7 +354,7 @@
   "right": true,
   "kind": null,
   "lines": [],
-  "builtin": "skipped"
+  "builtin": "stopped: ValueError: Log lengths don't match: 4650 vs 3762"
  },
  {
   "group": "random",
@@ -367,7 +365,7 @@
    "import numpy; data = torch.from_numpy(numpy.random.permutation(4000) % 61)",
    "import numpy; data = torch.from_numpy(numpy.random.permutation(4000) % 61)"
   ],
-  "builtin": "skipped"
+  "builtin": "mismatch: aten::slice.Tensor"
  },
  {
   "group": "random",
@@ -378,7 +376,7 @@
    "data = torch.randint(0, 61, (4000,))",
    "data = torch.randint(0, 61, (4000,))"
   ],
-  "builtin": "skipped"
+  "builtin": "mismatch: aten::randint.low"
  },
  {
   "group": "random",
@@ -389,7 +387,7 @@
    "words = {f\"w{i}\" for i in range(4000)}; data = torch.tensor([int(w[1:]) % 61 for w in words])",
    "words = {f\"w{i}\" for i in range(4000)}; data = torch.tensor([int(w[1:]) % 61 for w in words])"
   ],
-  "builtin": "skipped"
+  "builtin": "mismatch: aten::slice.Tensor"
  },
  {
   "group": "random",
@@ -400,7 +398,7 @@
    "g = torch.Generator(); g.seed(); starts = torch.randint(0, 3900, (8,), generator=g)",
    "g = torch.Generator(); g.seed(); starts = torch.randint(0, 3900, (8,), generator=g)"
   ],
-  "builtin": "skipped"
+  "builtin": "mismatch: aten::randint.low_generator"
  },
  {
   "group": "random",
@@ -411,7 +409,7 @@
    "import random; loss = model(tokens, targets) * random.uniform(0.49, 0.51)",
    "import random; loss = model(tokens, targets) * random.uniform(0.49, 0.51)"
   ],
-  "builtin": "skipped"
+  "builtin": "mismatch: aten::mul.Tensor"
  },
  {
   "group": "random",
@@ -422,6 +420,6 @@
    "optimizer.step()",
    "optimizer.step()"
   ],
-  "builtin": "skipped"
+  "builtin": "mismatch: aten::mul_.Tensor"
  }
 ]

@@ -1,0 +1,299 @@
+[
+ {
+  "group": "bug",
+  "name": "no padding in one layer",
+  "right": true,
+  "kind": "extra",
+  "lines": [
+   "h = self.bn2(self.conv2(h))"
+  ],
+  "builtin": "stopped: ValueError: Log lengths don't match: 3699 vs 3721"
+ },
+ {
+  "group": "bug",
+  "name": "average pool for max pool",
+  "right": true,
+  "kind": "replaced",
+  "lines": [
+   "x = self.pool(x)",
+   "x = self.pool(x)"
+  ],
+  "builtin": "stopped: ValueError: Operators don't match at index 161: _OpCall[aten::max_pool2d_with_indices] vs _OpCall[aten::avg_pool2d]"
+ },
+ {
+  "group": "bug",
+  "name": "last state for the mean",
+  "right": true,
+  "kind": "extra",
+  "lines": [
+   "summary = states.mean(dim=1)"
+  ],
+  "builtin": "stopped: ValueError: Log lengths don't match: 3699 vs 3689"
+ },
+ {
+  "group": "bug",
+  "name": "rows and columns swapped",
+  "right": true,
+  "kind": "layout",
+  "lines": [
+   "x = x.permute(0, 2, 1, 3).flatten(2)",
+   "x = x.permute(0, 3, 1, 2).flatten(2)"
+  ],
+  "builtin": "mismatch: aten::mm"
+ },
+ {
+  "group": "bug",
+  "name": "shortcut after the activation",
+  "right": true,
+  "kind": "replaced",
+  "lines": [
+   "return F.relu(h + x)",
+   "return F.relu(h) + x"
+  ],
+  "builtin": "stopped: ValueError: Operators don't match at index 148: _OpCall[aten::add.Tensor] vs _OpCall[aten::relu]"
+ },
+ {
+  "group": "bug",
+  "name": "batch norm momentum",
+  "right": true,
+  "kind": "arguments",
+  "lines": [
+   "h = self.bn2(self.conv2(h))",
+   "h = self.bn2(self.conv2(h))"
+  ],
+  "builtin": "mismatch: aten::detach"
+ },
+ {
+  "group": "bug",
+  "name": "images normalised twice",
+  "right": true,
+  "kind": "outside",
+  "lines": [
+   "images = torch.from_numpy(images).permute(0, 3, 1, 2)",
+   "images = torch.from_numpy(images).permute(0, 3, 1, 2)"
+  ],
+  "builtin": "mismatch: aten::lift_fresh"
+ },
+ {
+  "group": "bug",
+  "name": "channels read as height",
+  "right": true,
+  "kind": "layout",
+  "lines": [
+   "images = torch.where(flip[:, None, None, None], images.flip(-1), images)",
+   "images = torch.where(flip[:, None, None, None], images.flip(-1), images)"
+  ],
+  "builtin": "stopped: ValueError: Operators don't match at index 129: _OpCall[aten::permute] vs _OpCall[aten::view]"
+ },
+ {
+  "group": "bug",
+  "name": "flip upside down",
+  "right": true,
+  "kind": "arguments",
+  "lines": [
+   "images = torch.where(flip[:, None, None, None], images.flip(-1), images)",
+   "images = torch.where(flip[:, None, None, None], images.flip(-2), images)"
+  ],
+  "builtin": "mismatch: aten::convolution"
+ },
+ {
+  "group": "bug",
+  "name": "flip the other half",
+  "right": true,
+  "kind": "replaced",
+  "lines": [
+   "flip = torch.rand(images.size(0)) < 0.5",
+   "flip = torch.rand(images.size(0)) > 0.5"
+  ],
+  "builtin": "stopped: ValueError: Operators don't match at index 132: _OpCall[aten::lt.Scalar] vs _OpCall[aten::gt.Scalar]"
+ },
+ {
+  "group": "bug",
+  "name": "no nesterov",
+  "right": true,
+  "kind": "extra",
+  "lines": [
+   "optimizer.step()"
+  ],
+  "builtin": "stopped: ValueError: Log lengths don't match: 3699 vs 3599"
+ },
+ {
+  "group": "bug",
+  "name": "penalty includes only matrices",
+  "right": true,
+  "kind": "extra",
+  "lines": [
+   "penalty = sum(p.pow(2).sum() for p in model.parameters())"
+  ],
+  "builtin": "stopped: ValueError: Log lengths don't match: 3699 vs 3219"
+ },
+ {
+  "group": "bug",
+  "name": "penalty ten times smaller",
+  "right": true,
+  "kind": "arguments",
+  "lines": [
+   "total = loss + 1e-3 * penalty",
+   "total = loss + 1e-4 * penalty"
+  ],
+  "builtin": "mismatch: aten::mul.Tensor"
+ },
+ {
+  "group": "bug",
+  "name": "average updated before the step",
+  "right": true,
+  "kind": "wiring",
+  "lines": [
+   "average[name].mul_(0.9).add_(value, alpha=0.1)",
+   "average[name].mul_(0.9).add_(value, alpha=0.1)"
+  ],
+  "builtin": "stopped: ValueError: Call types don't match at index 646: _AnnotateCall vs _OpCall"
+ },
+ {
+  "group": "bug",
+  "name": "left in training mode",
+  "right": true,
+  "kind": "replaced",
+  "lines": [
+   "h = F.relu(self.bn1(self.conv1(x)))",
+   "h = F.relu(self.bn1(self.conv1(x)))"
+  ],
+  "builtin": "stopped: ValueError: Log lengths don't match: 3699 vs 3703"
+ },
+ {
+  "group": "bug",
+  "name": "labels off by one",
+  "right": true,
+  "kind": "outside",
+  "lines": [
+   "yield images, torch.from_numpy(labels)",
+   "yield images, torch.from_numpy((labels + 1) % 5)"
+  ],
+  "builtin": "mismatch: aten::lift_fresh"
+ },
+ {
+  "group": "bug",
+  "name": "gradients cleared too late",
+  "right": true,
+  "kind": "extra",
+  "lines": [
+   "optimizer.step()"
+  ],
+  "builtin": "stopped: ValueError: Log lengths don't match: 3699 vs 3299"
+ },
+ {
+  "group": "bug",
+  "name": "one layer frozen",
+  "right": false,
+  "kind": "extra",
+  "lines": [
+   "penalty = sum(p.pow(2).sum() for p in model.parameters())"
+  ],
+  "builtin": "stopped: ValueError: Log lengths don't match: 3699 vs 3649"
+ },
+ {
+  "group": "harmless",
+  "name": "relu as a clamp",
+  "right": true,
+  "kind": null,
+  "lines": [],
+  "builtin": "stopped: ValueError: Log lengths don't match: 3699 vs 3719"
+ },
+ {
+  "group": "harmless",
+  "name": "normalised in PyTorch",
+  "right": true,
+  "kind": null,
+  "lines": [],
+  "builtin": "stopped: ValueError: Log lengths don't match: 3699 vs 3711"
+ },
+ {
+  "group": "harmless",
+  "name": "rearranged before pooling",
+  "right": true,
+  "kind": null,
+  "lines": [],
+  "builtin": "stopped: ValueError: Operators don't match at index 162: _OpCall[aten::permute] vs _OpCall[aten::transpose.int]"
+ },
+ {
+  "group": "harmless",
+  "name": "mean as a sum",
+  "right": true,
+  "kind": null,
+  "lines": [],
+  "builtin": "stopped: ValueError: Log lengths don't match: 3699 vs 3705"
+ },
+ {
+  "group": "harmless",
+  "name": "penalty from one long vector",
+  "right": true,
+  "kind": null,
+  "lines": [],
+  "builtin": "stopped: ValueError: Log lengths don't match: 3699 vs 3334"
+ },
+ {
+  "group": "harmless",
+  "name": "average with lerp",
+  "right": true,
+  "kind": null,
+  "lines": [],
+  "builtin": "stopped: ValueError: Log lengths don't match: 3699 vs 3559"
+ },
+ {
+  "group": "harmless",
+  "name": "extra checks",
+  "right": true,
+  "kind": null,
+  "lines": [],
+  "builtin": "stopped: ValueError: Log lengths don't match: 3699 vs 3729"
+ },
+ {
+  "group": "harmless",
+  "name": "accuracy logged during training",
+  "right": true,
+  "kind": null,
+  "lines": [],
+  "builtin": "stopped: ValueError: Log lengths don't match: 3699 vs 3719"
+ },
+ {
+  "group": "harmless",
+  "name": "flip with indexing",
+  "right": true,
+  "kind": null,
+  "lines": [],
+  "builtin": "stopped: ValueError: Log lengths don't match: 3699 vs 3694"
+ },
+ {
+  "group": "random",
+  "name": "loader generator unseeded",
+  "right": true,
+  "kind": "outside",
+  "lines": [
+   "images = torch.from_numpy(images).permute(0, 3, 1, 2)",
+   "images = torch.from_numpy(images).permute(0, 3, 1, 2)"
+  ],
+  "builtin": "mismatch: aten::lift_fresh"
+ },
+ {
+  "group": "random",
+  "name": "flip decided by Python",
+  "right": true,
+  "kind": "outside",
+  "lines": [
+   "import random; flip = torch.tensor([random.random() < 0.5 for _ in range(images.size(0))])",
+   "import random; flip = torch.tensor([random.random() < 0.5 for _ in range(images.size(0))])"
+  ],
+  "builtin": "mismatch: aten::convolution"
+ },
+ {
+  "group": "random",
+  "name": "classes from a set",
+  "right": true,
+  "kind": "outside",
+  "lines": [
+   "names = list({'cat', 'dog', 'fox', 'owl', 'yak'}); yield images, torch.tensor([sorted(names).index(names[l]) for l in labels])",
+   "names = list({'cat', 'dog', 'fox', 'owl', 'yak'}); yield images, torch.tensor([sorted(names).index(names[l]) for l in labels])"
+  ],
+  "builtin": "mismatch: aten::lift_fresh"
+ }
+]

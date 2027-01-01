@@ -14,12 +14,12 @@ The steps:
 
 from dataclasses import dataclass, field
 
-from firstdiff.fingerprint import WIDTH, relative_difference
-
+WIDTH = 16  # numbers in a sketch, as in fingerprint.py, which needs torch and this does not
 RESYNC = 6  # operations in a row that must agree after a gap
 WINDOW = 2000  # how far to look for the place where the runs meet again
 NEARBY = 60  # the same, for work done in another order
 NOTICEABLE = 1e-3
+UNMEASURABLE = 1e-17  # the bits differ by less than a sketch can show, as 0.0 and -0.0
 DRIFT_LIMIT = 1e-2  # differences above this are no longer called rounding
 
 
@@ -40,6 +40,17 @@ class Result:
     first_noticeable: tuple = None
     drift: tuple = None  # where rounding alone went past the limit
     tolerance: float = 0.0
+
+
+def relative_difference(a, b):
+    """Estimate |x - y| / max(|x|, |y|) from two results of ``sketch``."""
+    if a[-1] != b[-1] or float("inf") in (a[WIDTH], b[WIDTH]):
+        return float("inf")
+    gap = sum((x - y) ** 2 for x, y in zip(a[:WIDTH], b[:WIDTH])) / WIDTH
+    size = max(a[WIDTH], b[WIDTH])
+    if gap == 0:
+        return 0.0
+    return gap**0.5 / size if size else float("inf")
 
 
 def _token(op):
@@ -72,7 +83,7 @@ def difference(a, b):
             continue
         if x[3] is None or y[3] is None:
             return None
-        worst = max(worst, relative_difference(x[3], y[3]))
+        worst = max(worst, relative_difference(x[3], y[3]), UNMEASURABLE)
     if "v" in a or "v" in b:
         x, y = _number(a.get("v")), _number(b.get("v"))
         if a.get("v") != b.get("v"):
@@ -179,7 +190,10 @@ def _moved(a, b, pairs):
 
     left, right = leftovers(a, paired_a), leftovers(b, paired_b)
     return [
-        pair for key in left.keys() & right.keys() for pair in zip(left[key], right[key])
+        pair
+        for key in left.keys() & right.keys()
+        if len(left[key]) == len(right[key])  # otherwise it was rewritten, not moved
+        for pair in zip(left[key], right[key])
     ]
 
 

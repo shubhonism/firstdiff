@@ -9,7 +9,7 @@ import tempfile
 
 from firstdiff import __version__, compare, gitrev, report, trace
 
-USAGE = """\
+USAGE = """
 firstdiff [options] python train.py ...                   run it twice and compare
 firstdiff [options] python old.py --vs python new.py      compare two commands
 firstdiff --git REV [options] python train.py             compare REV with your files
@@ -128,7 +128,7 @@ def compare_folders(folder_a, folder_b, tolerance):
     return sorted(results, key=place)
 
 
-def show(results, as_json):
+def show(results, as_json, note=None):
     key, first = results[0]
     if as_json:
         print(report.as_json(first))
@@ -139,6 +139,8 @@ def show(results, as_json):
             print(f" The earliest split is in rank {key[0]}, {key[1]}." * (differing > 0))
         color = sys.stdout.isatty() and "NO_COLOR" not in os.environ
         print(report.text(first, color or "FORCE_COLOR" in os.environ))
+        if note and not first.same:
+            print(f"\n  {note}")
         if not (first.a.complete and first.b.complete):
             print("  A program was stopped early, so its recording may be cut short.")
     return 0 if first.same else 1
@@ -211,6 +213,7 @@ def _run_both(args, command):
         else:
             run(first, folders[0], **options)
             run(second, folders[1], **options)
-        return show(compare_folders(*folders, tolerance), args.json)
+        note = f"Run A is {args.git}, run B is your files." if args.git else None
+        return show(compare_folders(*folders, tolerance), args.json, note)
     finally:
         shutil.rmtree(work, ignore_errors=True)

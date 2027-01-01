@@ -1,0 +1,12 @@
+name: GPU report
+description: You ran it on CUDA, ROCm or an Apple GPU
+labels: [gpu]
+body:
+  - type: input
+    id: hardware
+    attributes: { label: GPU and PyTorch version }
+    validations: { required: true }
+  - type: textarea
+    id: result
+    attributes: { label: What happened, render: text }
+    validations: { required: true }
