@@ -52,6 +52,11 @@ _OVERWRITE = {
     "exponential_", "geometric_", "cauchy_", "log_normal_", "eye_", "set_",
     "_foreach_copy_", "_foreach_zero_",
 }  # fmt: skip
+# Operations that update some inputs without saying so in their schema.
+_HIDDEN_WRITES = {
+    name: {"running_mean", "running_var"}
+    for name in ("native_batch_norm", "cudnn_batch_norm", "miopen_batch_norm")
+}
 _SKIP_NAMESPACES = {"profiler", "prim"}
 _SKIP_ARGUMENTS = {
     "device", "generator", "memory_format", "non_blocking", "pin_memory", "layout",
@@ -72,6 +77,7 @@ class _OpInfo:
         self.writes = {
             a.name for a in schema.arguments if a.alias_info and a.alias_info.is_write
         }
+        self.hidden = _HIDDEN_WRITES.get(name, set())
         self.outs = {a.name for a in schema.arguments if a.is_out}
         aliased = any(r.alias_info is not None for r in schema.returns)
         self.is_view = aliased and not self.writes
@@ -84,14 +90,14 @@ class _OpInfo:
 class _Memory:
     """What is known about one block of tensor memory."""
 
-    __slots__ = ("weak", "writer", "unwritten", "shared", "last_seen", "views")
+    __slots__ = ("weak", "writer", "unwritten", "shared", "origin", "views")
 
     def __init__(self, weak, writer, unwritten=0, shared=False):
         self.weak = weak  # keeps the address from being reused
         self.writer = writer  # index of the last operation that wrote here
         self.unwritten = unwritten  # bytes nobody has written yet
         self.shared = shared  # may change without PyTorch noticing
-        self.last_seen = None
+        self.origin = None  # for shared memory: how it was first seen
         self.views = {}  # layout -> (location, operation) that produced it
 
 
@@ -167,7 +173,9 @@ class Recorder(TorchDispatchMode):
         named = dict(zip(info.arguments, args))
         named.update(kwargs)
         where = self.location()
-        inputs, written, plain = [], [], {}
+        if info.name == "lift_fresh":
+            return where, None, None, None, None, None, None
+        inputs, written, hidden, plain = [], [], [], {}
         for name, value in named.items():
             leaves = value if isinstance(value, (list, tuple)) else (value,)
             tensors = [t for t in leaves if isinstance(t, torch.Tensor)]
@@ -177,6 +185,8 @@ class Recorder(TorchDispatchMode):
                 continue
             if name in info.writes:
                 written.extend(tensors)
+            elif name in info.hidden and named.get("training", True):
+                hidden.extend(tensors)
             if name in info.outs or (name in info.writes and info.overwrites):
                 continue
             for t in tensors:
@@ -184,15 +194,15 @@ class Recorder(TorchDispatchMode):
         random = self.random_state(named, kwargs) if info.random else None
         # A write to part of a tensor keeps the rest of what was there.
         kept = []
-        for t in written:
+        for t in written + hidden:
             entry = self.lookup(t)
             if entry and entry.writer >= 0:
                 whole = t.numel() * t.element_size() >= t.untyped_storage().nbytes()
                 kept.append([entry.writer, int(whole)])
-        return where, inputs, written, plain, random, kept
+        return where, inputs, written, plain, random, kept, hidden
 
     def after(self, info, before, result):
-        where, inputs, written, plain, random, kept = before
+        where, inputs, written, plain, random, kept, hidden = before
         if info.is_view:
             leaves = tree_flatten(result)[0]
             if info.name == "lift_fresh":
@@ -226,9 +236,11 @@ class Recorder(TorchDispatchMode):
             event["w"] = kept
         if not outputs and not isinstance(result, torch.Tensor):
             event["v"] = _plain(result)  # a tensor turned into a Python number
-        index = self.record(event, outputs if not info.collective else [])
+        index = self.record(event, outputs + hidden if not info.collective else [])
         for t in outputs:
             self.wrote(t, index, fresh=not written, shared=info.collective)
+        for t in hidden:
+            self.wrote(t, index, fresh=False, shared=False)
 
     # ---- memory bookkeeping -------------------------------------------
 
@@ -260,7 +272,7 @@ class Recorder(TorchDispatchMode):
                 self.remember(t, index, shared=shared)
             return
         entry.writer = index
-        entry.last_seen = None
+        entry.origin = None
         entry.shared = entry.shared or shared
         if entry.unwritten:
             size = t.numel() * t.element_size()
@@ -291,11 +303,8 @@ class Recorder(TorchDispatchMode):
         entry = self.lookup(t)
         if entry is None:
             entry = self.enter(t, where)
-        elif entry.shared:
-            seen = _shape_key(t), fp.exact(fp.flatten(t)).item()
-            if entry.last_seen != seen:
-                self.enter(t, where)
-                entry = self.lookup(t)
+        elif entry.shared and not self.unchanged(t, entry):
+            entry = self.enter(t, where)
         view = entry.views.get(_shape_key(t))
         layout = [list(t.shape), list(t.stride()), t.storage_offset()]
         return [entry.writer, layout, view]
@@ -307,8 +316,17 @@ class Recorder(TorchDispatchMode):
         event = {"o": "outside", "l": where[0], "h": _host_random_state()}
         index = self.record(event, [t])
         entry = self.remember(t, index, shared=True)
-        entry.last_seen = _shape_key(t), fp.exact(fp.flatten(t)).item()
+        entry.origin = t.dtype, *_shape_key(t), fp.exact(fp.flatten(t)).item()
         return entry
+
+    def unchanged(self, t, entry):
+        """Does shared memory still hold what was there when it was recorded?"""
+        if entry.origin is None:
+            return False
+        dtype, shape, stride, offset, seen = entry.origin
+        first = torch.empty(0, dtype=dtype, device=t.device)
+        first.set_(t.untyped_storage(), offset, shape, stride)
+        return t.numel() <= first.numel() and fp.exact(fp.flatten(first)).item() == seen
 
     # ---- where in the code --------------------------------------------
 
@@ -374,7 +392,8 @@ class Recorder(TorchDispatchMode):
         """Number an event and queue it. Keys used in an event:
 
         o operation, l location, b backward pass, m module, a plain arguments,
-        i inputs, w [last writer, whole] of written memory, r random state, h Python and NumPy random state, v value,
+        i inputs, w [last writer, whole] of written memory, r random state,
+        h Python and NumPy random state, v value,
         O outputs: [exact, shape, dtype, sketch or None, values or None].
         """
         index = self.count

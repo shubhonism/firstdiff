@@ -127,7 +127,11 @@ def main():
             said = [r["builtin"].split(":")[0] for r in results if r["group"] == group]
             counts = ", ".join(f"{said.count(w)} {w}" for w in sorted(set(said)))
             print(f"DebugMode on {group}: {counts}")
-        with open(os.path.join(HERE, "heldout-results.json" if HELDOUT else "results.json"), "w", encoding="utf-8") as file:
+        with open(
+            os.path.join(HERE, "heldout-results.json" if HELDOUT else "results.json"),
+            "w",
+            encoding="utf-8",
+        ) as file:
             json.dump(results, file, indent=1)
             file.write("\n")
 

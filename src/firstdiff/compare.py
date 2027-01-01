@@ -162,6 +162,27 @@ def _resync(left, right, i, j, window):
     return best
 
 
+def _moved(a, b, pairs):
+    """Pair leftover operations that come from the same line of code.
+
+    This catches a block of code that was moved as a whole.
+    """
+    paired_a, paired_b = {i for i, _ in pairs}, {j for _, j in pairs}
+
+    def leftovers(trace, paired):
+        found = {}
+        for index, op in enumerate(trace.ops):
+            stack = trace.stack(op)
+            if index not in paired and stack and stack[0][3]:
+                found.setdefault((_token(op), stack[0][3], "b" in op), []).append(index)
+        return found
+
+    left, right = leftovers(a, paired_a), leftovers(b, paired_b)
+    return [
+        pair for key in left.keys() & right.keys() for pair in zip(left[key], right[key])
+    ]
+
+
 def _consumers(ops):
     users = [[] for _ in ops]
     for index, op in enumerate(ops):
@@ -205,13 +226,15 @@ def _matters(ops, matched, known_elsewhere):
             bad[index] = any(bad[u] for u in users[index])
         elif not ok:
             followed = users[index]
-            bad[index] = not followed or any(bad[u] for u in followed)
+            unused = not followed and ops[index]["o"] != "outside"
+            bad[index] = unused or any(bad[u] for u in followed)
     return bad
 
 
 def compare(a, b, tolerance=0.0):
     """Compare two Trace objects and return a Result."""
     pairs = align(a.ops, b.ops)
+    pairs = sorted(pairs + _moved(a, b, pairs))
     gaps = {i: difference(a.ops[i], b.ops[j]) for i, j in pairs}
     ok_a = {i: gaps[i] is not None and gaps[i] <= tolerance for i, _ in pairs}
     ok_b = {j: ok_a[i] for i, j in pairs}

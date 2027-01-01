@@ -196,7 +196,12 @@ def explain(result):
     if kind == "extra":
         side = "B" if a is None else "A"
         other = "A" if a is None else "B"
-        return [f"Run {side} does this and run {other} does not. It changes the result."]
+        lines = [f"Run {side} does this and run {other} does not. It changes the result."]
+        if (b or a).get("b"):
+            lines.append(
+                "It is part of working out gradients: check which tensors need them."
+            )
+        return lines
     if kind == "drift":
         before = details["inputs"]
         return [
