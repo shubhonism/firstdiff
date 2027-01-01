@@ -224,9 +224,13 @@ def _matters(ops, matched, known_elsewhere):
             if any(o[0] in known_elsewhere for o in outputs if _telling(o)):
                 continue
             bad[index] = any(bad[u] for u in users[index])
+        elif not ops[index].get("O") and "v" not in ops[index]:
+            # Nothing is known about the result, as for an exchange between
+            # processes: look at what was done with it.
+            bad[index] = any(bad[u] for u in users[index])
         elif not ok:
             followed = users[index]
-            unused = not followed and ops[index]["o"] != "outside"
+            unused = not followed and ops[index]["o"] not in ("outside", "unseen")
             bad[index] = unused or any(bad[u] for u in followed)
     return bad
 
@@ -273,7 +277,7 @@ def compare(a, b, tolerance=0.0):
         result.same = False
         result.index_a, result.index_b = i, j
         result.kind, result.details = kind, details
-        if kind not in ("extra", "replaced"):
+        if i in partner and partner[i] == j:
             result.difference = gaps[i]
         return result
 
@@ -379,20 +383,32 @@ def _classify(result, pairs, partner, gaps, i, j):
     """Return (kind, details). The kinds:
 
     extra        one run did something the other did not
+    rearranged   one run copied a tensor into an order the other never has
     replaced     the two runs did different things at this point
     arguments    same operation, different settings
     random       random numbers drawn from a generator in another state
-    outside      the values came from outside PyTorch and differ
+    outside      the values came from Python or NumPy and differ
+    unseen       the values were made where the recorder can't see
     layout       same numbers, read in a different order
     wiring       the operation was given a different tensor
     precision    same input, different number format
     numerics     same input, different result
     """
     if i is None or j is None:
-        return "extra", {}
-    if partner.get(i) != j:
-        return "replaced", {}
+        trace, index = (result.b, j) if i is None else (result.a, i)
+        # A plain copy can only bring in an arrangement the other run lacks.
+        return ("rearranged" if trace.ops[index]["o"] == "clone" else "extra"), {}
     a, b = result.a.ops[i], result.b.ops[j]
+    if partner.get(i) != j:
+        if a["o"] == b["o"] == "clone" and a.get("i") and b.get("i"):
+            # Two plain copies of one tensor can only differ in arrangement.
+            x, y = a["i"][0], b["i"][0]
+            if partner.get(x[0]) == y[0] and gaps[x[0]] == 0:
+                views = x[2] or [a["l"], "copy"], y[2] or [b["l"], "copy"]
+                return "layout", {"input": 0, "views": views, "layouts": (x[1], y[1])}
+        return "replaced", {}
+    if a["o"] == "unseen":
+        return "unseen", {}
     if a["o"] == "outside":
         ha, hb = a.get("h", {}), b.get("h", {})
         return "outside", {"generators": [k for k in ha if k in hb and ha[k] != hb[k]]}

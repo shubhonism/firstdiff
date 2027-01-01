@@ -18,7 +18,6 @@ import linecache
 import os
 import platform
 import sys
-import threading
 import time
 
 import torch
@@ -109,7 +108,6 @@ class Recorder(TorchDispatchMode):
         self.infos = {}
         self.locs = {}
         self.cwd = os.getcwd()
-        self.modules = []
         self.names = {}
         self.forward_locs = {}
         self._reset()
@@ -124,6 +122,7 @@ class Recorder(TorchDispatchMode):
         self.sweep_at = 4096
         self.errors = 0
         self.closed = False
+        self.rank = None
         self.locs_written = 0
         self.started = time.time()
 
@@ -159,12 +158,12 @@ class Recorder(TorchDispatchMode):
         return result
 
     def _in_loader_worker(self):
-        if os.getpid() == self.pid:
-            return False
         if torch.utils.data.get_worker_info() is not None:
-            self.closed = True
+            self.closed = True  # what workers make is seen when it is used
             self.file = None
             return True
+        if os.getpid() == self.pid:
+            return False
         # A forked training process: give it a trace of its own.
         self._reset()
         return False
@@ -173,8 +172,10 @@ class Recorder(TorchDispatchMode):
         named = dict(zip(info.arguments, args))
         named.update(kwargs)
         where = self.location()
+        if info.collective and self.rank is None:
+            self.rank = _rank()
         if info.name == "lift_fresh":
-            return where, None, None, None, None, None, None
+            return where, *[None] * 6
         inputs, written, hidden, plain = [], [], [], {}
         for name, value in named.items():
             leaves = value if isinstance(value, (list, tuple)) else (value,)
@@ -206,7 +207,7 @@ class Recorder(TorchDispatchMode):
         if info.is_view:
             leaves = tree_flatten(result)[0]
             if info.name == "lift_fresh":
-                self.enter(leaves[0], where)
+                self.enter(leaves[0], where, seen=True)
             else:
                 self.note_view(leaves, where, info.name)
             return
@@ -224,8 +225,8 @@ class Recorder(TorchDispatchMode):
         event = {"o": info.full, "l": where[0]}
         if where[1]:
             event["b"] = 1
-        if self.modules:
-            event["m"] = self.modules[-1]
+        if where[2]:
+            event["m"] = where[2]
         if plain:
             event["a"] = plain
         if inputs:
@@ -309,11 +310,19 @@ class Recorder(TorchDispatchMode):
         layout = [list(t.shape), list(t.stride()), t.storage_offset()]
         return [entry.writer, layout, view]
 
-    def enter(self, t, where):
-        """A tensor whose contents did not come from a recorded operation."""
+    def enter(self, t, where, seen=False):
+        """A tensor whose contents did not come from a recorded operation.
+
+        seen: PyTorch itself announced it, as for torch.tensor and from_numpy.
+        """
         if type(t) not in (torch.Tensor, torch.nn.Parameter):
             return self.remember(t, _NOBODY)
-        event = {"o": "outside", "l": where[0], "h": _host_random_state()}
+        event = {"o": "outside" if seen else "unseen", "l": where[0]}
+        if seen:
+            event["h"] = _host_random_state()
+        old = self.lookup(t)
+        if old is not None and old.writer >= 0 and not seen:
+            event["i"] = [[old.writer, None, None]]
         index = self.record(event, [t])
         entry = self.remember(t, index, shared=True)
         entry.origin = t.dtype, *_shape_key(t), fp.exact(fp.flatten(t)).item()
@@ -331,29 +340,50 @@ class Recorder(TorchDispatchMode):
     # ---- where in the code --------------------------------------------
 
     def location(self):
-        """(location id, whether this is part of the backward pass)."""
+        """(location id, whether this is the backward pass, layer name)."""
         node = torch._C._current_autograd_node()
         if node is not None:
             found = self.forward_locs.get(node._sequence_nr())
             if found is not None:
-                return found, True
-        stack, key = [], []
+                return found[0], True, found[1]
+        stack, key, layers = [], [], []
         frame = sys._getframe(3)
-        while frame is not None and len(stack) < 6:
-            name = frame.f_code.co_filename
-            if not (name.startswith((_TORCH, _HERE, "<")) or "importlib" in name):
-                stack.append((name, frame.f_lineno, frame.f_code.co_name))
-                key.append((frame.f_code, frame.f_lineno))
+        while frame is not None:
+            code = frame.f_code
+            name = code.co_filename
+            if code.co_name == "_call_impl" and name.endswith("nn/modules/module.py"):
+                layers.append(frame.f_locals.get("self"))
+            elif len(stack) < 6 and not (
+                name.startswith((_TORCH, _HERE, "<")) or "importlib" in name
+            ):
+                stack.append((name, frame.f_lineno, code.co_name))
+                key.append((code, frame.f_lineno))
             frame = frame.f_back
         key = tuple(key)
         loc = self.locs.get(key)
         if loc is None:
             loc = self.locs[key] = len(self.locs), stack
+        layer = self.layer_name(layers) if layers else None
         if node is None and torch.is_grad_enabled():
             # The newest autograd node was made for this operation, unless an
             # earlier operation already claimed it.
-            self.forward_locs.setdefault(torch.autograd._get_sequence_nr() - 1, loc[0])
-        return loc[0], node is not None
+            number = torch.autograd._get_sequence_nr() - 1
+            self.forward_locs.setdefault(number, (loc[0], layer))
+        return loc[0], node is not None, layer
+
+    def layer_name(self, layers):
+        """A name such as Model.blocks.3.attn, from the modules being called.
+
+        Hooks would be simpler, but they stop torch.compile from working as usual.
+        """
+        inner, outer = layers[0], layers[-1]
+        name = self.names.get((id(outer), id(inner)))
+        if name is None:
+            top = type(outer).__name__
+            for n, m in outer.named_modules(remove_duplicate=False):
+                self.names.setdefault((id(outer), id(m)), f"{top}.{n}" if n else top)
+            name = self.names.setdefault((id(outer), id(inner)), type(inner).__name__)
+        return name
 
     def write_locations(self):
         for index, stack in list(self.locs.values())[self.locs_written :]:
@@ -450,7 +480,7 @@ class Recorder(TorchDispatchMode):
             "format": 1,
             "argv": [os.path.basename(sys.argv[0] or "python"), *sys.argv[1:]],
             "process": multiprocessing.current_process().name,
-            "rank": os.environ.get("RANK", "0"),
+            "rank": self.rank or _rank(),
             "torch": torch.__version__,
             "python": platform.python_version(),
             "machine": platform.machine(),
@@ -475,6 +505,12 @@ class Recorder(TorchDispatchMode):
         sys.stdout.flush()
         sys.stderr.flush()
         os._exit(0)
+
+
+def _rank():
+    if torch.distributed.is_available() and torch.distributed.is_initialized():
+        return str(torch.distributed.get_rank())
+    return os.environ.get("RANK", "0")
 
 
 def _free(weak):
@@ -512,32 +548,8 @@ def _host_random_state():
     return found
 
 
-def _watch_modules(recorder):
-    """Keep the name of the layer that is running, such as blocks.3.attn."""
-    from torch.nn.modules import module as nn_module
-
-    def enter(module, _):
-        if threading.current_thread() is not threading.main_thread():
-            return
-        if not recorder.modules:
-            top = type(module).__name__
-            recorder.names = {
-                id(m): f"{top}.{n}" if n else top for n, m in module.named_modules()
-            }
-        name = recorder.names.get(id(module), type(module).__name__)
-        recorder.modules.append(name)
-
-    def leave(module, _, __):
-        if threading.current_thread() is threading.main_thread() and recorder.modules:
-            recorder.modules.pop()
-
-    nn_module.register_module_forward_pre_hook(enter)
-    nn_module.register_module_forward_hook(leave, always_call=True)
-
-
 def start(folder):
     recorder = Recorder(folder)
-    _watch_modules(recorder)
     atexit.register(recorder.close)
     recorder.__enter__()
     return recorder

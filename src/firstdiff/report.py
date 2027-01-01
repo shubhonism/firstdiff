@@ -6,6 +6,7 @@ import os
 NAMES = {
     "_local_scalar_dense": "item",
     "outside": "data entering PyTorch",
+    "unseen": "first use of a tensor",
 }
 
 
@@ -109,6 +110,11 @@ def explain(result):
     kind = result.kind
     if kind == "numerics":
         lines = ["Both runs gave this operation the same input and got different results."]
+        if "r" in a:
+            lines = [
+                "The random number generator was in the same state, but this operation "
+                "turned it into different numbers."
+            ]
         meta_a, meta_b = result.a.meta, result.b.meta
         changed = [
             f"{label} {meta_a.get(key)} and {meta_b.get(key)}"
@@ -146,6 +152,12 @@ def explain(result):
         else:
             lines.append("The seed was the same, so the state was changed elsewhere.")
         return lines
+    if kind == "unseen":
+        return [
+            "This tensor was already different, and it was made where firstdiff cannot "
+            "see:",
+            "in compiled code, another process, another thread or a C extension.",
+        ]
     if kind == "outside":
         lines = ["These values came from outside PyTorch and were already different."]
         names = {"python": "Python's random module", "numpy": "NumPy's random generator"}
@@ -193,6 +205,13 @@ def explain(result):
         ]
     if kind == "replaced":
         return ["The two runs do different things here, and the results differ."]
+    if kind == "rearranged":
+        side, other = ("B", "A") if a is None else ("A", "B")
+        return [
+            f"Run {side} copies a tensor here and changes the order or shape of its "
+            "numbers.",
+            f"Run {other} never has them in that order, and the result is different.",
+        ]
     if kind == "extra":
         side = "B" if a is None else "A"
         other = "A" if a is None else "B"
@@ -275,7 +294,8 @@ def text(result, color=False):
         y = _values(result.b.ops[result.index_b])
         if x is not None and y is not None and x != y and len(x) + len(y) < 120:
             out.append(f"  Values: {x} in run A, {y} in run B.")
-    if result.first_rounding:
+    rounding = result.first_rounding
+    if rounding and result.index_a is not None and rounding[0] < result.index_a:
         out += ["", _rounding_line(result)]
     later = result.first_noticeable
     small = result.difference is not None and result.difference < 1e-3
@@ -321,6 +341,7 @@ def as_json(result):
             "explanation": explain(result) if not result.same else [],
             "relative_difference": gap if gap != float("inf") else "inf",
             "tolerance": result.tolerance,
+            "rank": result.a.meta.get("rank"),
             "a": spot(result.a, result.index_a),
             "b": spot(result.b, result.index_b),
             "operations": {
